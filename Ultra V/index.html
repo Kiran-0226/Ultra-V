@@ -685,6 +685,16 @@
                 this.score = 0;
                 this.passedGates = new Set();
 
+                // VR Controller State
+                this.vrRightTriggerPressed = false;
+                this.vrRightGripPressed = false;
+                this.vrLeftTriggerPressed = false;
+                this.vrLeftGripPressed = false;
+
+                this.refControllerPitch = 0;
+                this.refControllerRoll = 0;
+                this.isTiltCalibrated = false;
+
                 // Cache Keyboard Inputs
                 this.keys = {};
                 window.addEventListener('keydown', (e) => {
@@ -737,6 +747,13 @@
                 const dt = deltaTime / 1000;
                 if (dt <= 0 || dt > 0.5) return; // avoid math explosions on lag spikes
 
+                // Sync cockpit position with pilot camera, but do not rotate it
+                const cameraEl = document.getElementById('pilot-camera');
+                const cockpitEl = document.getElementById('cockpit');
+                if (cameraEl && cockpitEl) {
+                    cockpitEl.object3D.position.copy(cameraEl.object3D.position);
+                }
+
                 this.handleControls(dt);
                 this.applyPhysics(dt);
                 this.checkCollisions();
@@ -744,13 +761,96 @@
             },
 
             handleControls: function (dt) {
+                // Poll VR controller gamepads
+                let vrPitchInput = 0;
+                let vrRollInput = 0;
+                let vrYawInput = 0;
+                let vrThrottleInput = 0;
+
+                const session = this.el.sceneEl.xrSession;
+                if (session) {
+                    for (const source of session.inputSources) {
+                        if (source.gamepad) {
+                            const axes = source.gamepad.axes;
+                            const buttons = source.gamepad.buttons;
+                            const hand = source.handedness;
+
+                            const isTriggerPressed = buttons[0] && buttons[0].pressed;
+                            const isGripPressed = buttons[1] && buttons[1].pressed;
+
+                            if (hand === 'left') {
+                                this.vrLeftTriggerPressed = isTriggerPressed;
+                                this.vrLeftGripPressed = isGripPressed;
+
+                                // Rudder (Yaw) - Left/Right on Left Thumbstick
+                                const hasThumbstick = axes.length >= 4;
+                                const stickX = hasThumbstick ? axes[2] : (axes.length >= 2 ? axes[0] : 0);
+                                if (Math.abs(stickX) > 0.05) {
+                                    vrYawInput = -stickX;
+                                }
+
+                                // Throttle - Up/Down on Left Thumbstick
+                                const stickY = hasThumbstick ? axes[3] : (axes.length >= 2 ? axes[1] : 0);
+                                if (Math.abs(stickY) > 0.05) {
+                                    vrThrottleInput = -stickY;
+                                }
+                            }
+
+                            if (hand === 'right') {
+                                this.vrRightTriggerPressed = isTriggerPressed;
+                                this.vrRightGripPressed = isGripPressed;
+
+                                // If holding Grip/Trigger on right hand, tilt controller to steer
+                                if (isGripPressed || isTriggerPressed) {
+                                    const rightControllerEl = document.getElementById('right-controller');
+                                    if (rightControllerEl && rightControllerEl.object3D) {
+                                        const rot = rightControllerEl.object3D.rotation;
+
+                                        if (!this.isTiltCalibrated) {
+                                            this.refControllerPitch = rot.x;
+                                            this.refControllerRoll = rot.z;
+                                            this.isTiltCalibrated = true;
+                                        }
+
+                                        const deltaPitch = rot.x - this.refControllerPitch;
+                                        const deltaRoll = rot.z - this.refControllerRoll;
+
+                                        // Apply tilt steering (Sensitivity scale ~2.5)
+                                        vrPitchInput = Math.max(-1, Math.min(1, -deltaPitch * 2.5));
+                                        vrRollInput = Math.max(-1, Math.min(1, deltaRoll * 2.5));
+                                    }
+                                } else {
+                                    // Joystick Thumbstick mode
+                                    this.isTiltCalibrated = false;
+
+                                    const hasThumbstick = axes.length >= 4;
+                                    const stickX = hasThumbstick ? axes[2] : (axes.length >= 2 ? axes[0] : 0);
+                                    const stickY = hasThumbstick ? axes[3] : (axes.length >= 2 ? axes[1] : 0);
+
+                                    if (Math.abs(stickX) > 0.05) {
+                                        vrRollInput = -stickX;
+                                    }
+                                    if (Math.abs(stickY) > 0.05) {
+                                        vrPitchInput = -stickY;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Keyboard Throttle Adjust
-                if (this.keys['shift'] || this.keys[' ']) {
+                if (this.keys['shift'] || this.keys[' '] || this.vrLeftTriggerPressed) {
                     this.throttle = Math.min(1.0, this.throttle + dt * 0.6);
                     this.updateThrottleUI();
                 }
-                if (this.keys['control'] || this.keys['x']) {
+                if (this.keys['control'] || this.keys['x'] || this.vrLeftGripPressed) {
                     this.throttle = Math.max(0.0, this.throttle - dt * 0.6);
+                    this.updateThrottleUI();
+                }
+                // Add direct VR thumbstick continuous throttle changes
+                if (Math.abs(vrThrottleInput) > 0.01) {
+                    this.throttle = Math.max(0.0, Math.min(1.0, this.throttle + vrThrottleInput * dt * 0.8));
                     this.updateThrottleUI();
                 }
 
@@ -773,10 +873,15 @@
                 const rollRate = 60;  // degrees per second
                 const yawRate = 22;   // degrees per second
 
+                // Combined inputs
+                const combinedPitchInput = Math.max(-1, Math.min(1, pitchInput + vrPitchInput));
+                const combinedRollInput = Math.max(-1, Math.min(1, rollInput + vrRollInput));
+                const combinedYawInput = Math.max(-1, Math.min(1, yawInput + vrYawInput));
+
                 // Update orientations
-                this.pitch += pitchInput * pitchRate * dt;
-                this.roll += rollInput * rollRate * dt;
-                this.yaw += yawInput * yawRate * dt;
+                this.pitch += combinedPitchInput * pitchRate * dt;
+                this.roll += combinedRollInput * rollRate * dt;
+                this.yaw += combinedYawInput * yawRate * dt;
 
                 // Auto yaw bank turning: rolling left automatically turns left
                 if (Math.abs(this.roll) > 5) {
@@ -786,8 +891,8 @@
                 // Clamp values to prevent tumbling
                 this.pitch = Math.max(-75, Math.min(75, this.pitch));
 
-                // Auto-level roll stabilizer (returns to zero when no keys are pressed)
-                if (rollInput === 0) {
+                // Auto-level roll stabilizer (returns to zero when no inputs are pressed)
+                if (combinedRollInput === 0) {
                     this.roll -= Math.sign(this.roll) * Math.min(Math.abs(this.roll), 25 * dt);
                 }
                 this.roll = Math.max(-85, Math.min(85, this.roll));
@@ -795,9 +900,9 @@
                 // Tilt 3D Joystick stick mesh
                 if (this.joystickStick) {
                     this.joystickStick.setAttribute('rotation', {
-                        x: -pitchInput * 25,
+                        x: -combinedPitchInput * 25,
                         y: 0,
-                        z: -rollInput * 25
+                        z: -combinedRollInput * 25
                     });
                 }
             },
@@ -875,6 +980,25 @@
                         window.synth.startAlarm();
                     } else {
                         window.synth.stopAlarm();
+                    }
+                }
+
+                // Update physical exhaust thruster visuals (flicker and scale based on throttle)
+                const leftExhaust = document.getElementById('left-exhaust');
+                const rightExhaust = document.getElementById('right-exhaust');
+                if (leftExhaust || rightExhaust) {
+                    const flameScaleZ = 0.3 + this.throttle * 1.0;
+                    const flameScaleXY = 0.5 + this.throttle * 0.6;
+                    const flicker = 0.88 + Math.random() * 0.24;
+                    const finalScaleZ = flameScaleZ * flicker;
+
+                    if (leftExhaust) {
+                        leftExhaust.object3D.scale.set(flameScaleXY, flameScaleXY, finalScaleZ);
+                        leftExhaust.setAttribute('material', 'emissiveIntensity', 1.5 + Math.random() * 1.0);
+                    }
+                    if (rightExhaust) {
+                        rightExhaust.object3D.scale.set(flameScaleXY, flameScaleXY, finalScaleZ);
+                        rightExhaust.setAttribute('material', 'emissiveIntensity', 1.5 + Math.random() * 1.0);
                     }
                 }
             },
@@ -1060,6 +1184,18 @@
                 this.score = 0;
                 this.passedGates.clear();
 
+                // Reset VR controller state
+                this.isTiltCalibrated = false;
+                this.vrRightTriggerPressed = false;
+                this.vrRightGripPressed = false;
+                this.vrLeftTriggerPressed = false;
+                this.vrLeftGripPressed = false;
+
+                const leftExhaust = document.getElementById('left-exhaust');
+                const rightExhaust = document.getElementById('right-exhaust');
+                if (leftExhaust) leftExhaust.object3D.scale.set(0.5, 0.5, 0.3);
+                if (rightExhaust) rightExhaust.object3D.scale.set(0.5, 0.5, 0.3);
+
                 // Reposition camera rig back to starting runway coord
                 this.el.setAttribute('position', '0 0.6 0');
                 this.el.setAttribute('rotation', '0 0 0');
@@ -1184,7 +1320,9 @@
                             preset: val,
                             lighting: 'none',
                             shadow: true,
-                            grid: 'none'
+                            grid: 'doubleLines',
+                            gridColor: '#ff007f',
+                            gridOpacity: 0.45
                         });
                     }
                 });
@@ -1261,11 +1399,14 @@
                 </div>
 
                 <div class="hud-controls-helper">
-                    <strong>Keys / Controls:</strong><br />
+                    <strong>Keyboard Controls:</strong><br />
                     • Pitch: <strong>W / S</strong> or <strong>↑ / ↓</strong><br />
                     • Roll: <strong>A / D</strong> or <strong>← / →</strong><br />
-                    • Yaw Rudder: <strong>Q / E</strong><br />
-                    • Throttle: <strong>Space / Ctrl</strong>
+                    • Yaw: <strong>Q / E</strong> | Throttle: <strong>Space / Ctrl</strong><br />
+                    <strong>VR Controller Controls:</strong><br />
+                    • Right Stick / Tilt: <strong>Pitch & Roll</strong><br />
+                    • Left Stick: <strong>Throttle & Rudder Yaw</strong><br />
+                    • Left Trigger / Grip: <strong>Increase / Decrease Throttle</strong>
                 </div>
             </aside>
         </div>
@@ -1289,10 +1430,11 @@
     </div>
 
     <!-- A-Frame VR Scene -->
-    <a-scene shadow="type: pcfsoft" renderer="antialias: true; colorManagement: true;">
-        <!-- Environmental Terrain Asset -->
+    <a-scene shadow="type: pcfsoft" renderer="antialias: true; colorManagement: true;"
+        fog="type: exponential; color: #07090e; density: 0.004;">
+        <!-- Environmental Terrain Asset (Upgraded with a beautiful neon double-line grid) -->
         <a-entity id="env-setup"
-            environment="preset: arches; ground: canyon; groundColor: #301b1b; grid: none; shadow: true; lighting: none;"></a-entity>
+            environment="preset: arches; ground: canyon; groundColor: #120917; horizonColor: #1a0b2e; skyColor: #090314; grid: doubleLines; gridColor: #ff007f; gridOpacity: 0.45; shadow: true; lighting: none;"></a-entity>
 
         <!-- Ambient / Directional Sun Lights -->
         <a-entity light="type: ambient; color: #181d24; intensity: 0.85;"></a-entity>
@@ -1312,6 +1454,46 @@
             material="color: #ffcc00; shader: flat; repeat: 1 15;"></a-plane>
         <!-- Starting Sign -->
         <a-text value="RUNWAY 01" position="0 2 15" align="center" color="#ffcc00" width="10" font="mozillavr"></a-text>
+
+        <!-- Blinking Neon Runway Edge Lights -->
+        <!-- Left Side (Pink Neon) -->
+        <a-sphere position="-4.1 0.35 -35" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800;"></a-sphere>
+        <a-sphere position="-4.1 0.35 -25" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 100;"></a-sphere>
+        <a-sphere position="-4.1 0.35 -15" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 200;"></a-sphere>
+        <a-sphere position="-4.1 0.35 -5" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 300;"></a-sphere>
+        <a-sphere position="-4.1 0.35 5" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 400;"></a-sphere>
+        <a-sphere position="-4.1 0.35 15" radius="0.12"
+            material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 500;"></a-sphere>
+        <!-- Right Side (Green Neon) -->
+        <a-sphere position="4.1 0.35 -35" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800;"></a-sphere>
+        <a-sphere position="4.1 0.35 -25" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 100;"></a-sphere>
+        <a-sphere position="4.1 0.35 -15" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 200;"></a-sphere>
+        <a-sphere position="4.1 0.35 -5" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 300;"></a-sphere>
+        <a-sphere position="4.1 0.35 5" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 400;"></a-sphere>
+        <a-sphere position="4.1 0.35 15" radius="0.12"
+            material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 2; shader: flat;"
+            animation="property: material.emissiveIntensity; from: 0.8; to: 2.2; dir: alternate; loop: true; dur: 800; delay: 500;"></a-sphere>
 
         <!-- ==================== 3D FLIGHT WAYPOINTS (NEON RINGS) ==================== -->
         <!-- Rings are placed in a giant sweeping circle loop through the sky -->
@@ -1368,7 +1550,19 @@
 
         <!-- ==================== CAMERA RIG / COCKPIT ENTITY ==================== -->
         <a-entity id="camera-rig" position="0 0.6 0" rotation="0 0 0" flight-mechanics>
+
+            <!-- Pilot Camera (Clean, no children so cockpit doesn't rotate with head) -->
             <a-camera id="pilot-camera" look-controls="pointerLockEnabled: false" wasd-controls="enabled: false">
+            </a-camera>
+
+            <!-- VR Controller Entities (Inside camera-rig, loaded in VR mode) -->
+            <a-entity id="left-controller" oculus-touch-controls="hand: left"
+                hand-controls="hand: left; handModelStyle: lowPoly; color: #ff007f"></a-entity>
+            <a-entity id="right-controller" oculus-touch-controls="hand: right"
+                hand-controls="hand: right; handModelStyle: lowPoly; color: #00ff66"></a-entity>
+
+            <!-- Decoupled Cockpit container (Follows camera position locally, remains oriented with aircraft body) -->
+            <a-entity id="cockpit" position="0 0 0" rotation="0 0 0">
 
                 <!-- --- 3D Cockpit Structure --- -->
                 <!-- Curved canopy rails -->
@@ -1414,7 +1608,7 @@
                         material="color: #00ff66; opacity: 0.05; transparent: true; shader: flat"
                         class="hud-glass"></a-plane>
 
-                    <!-- Pitch Ladder System (Animated in JS) -->
+                    <!-- Pitch Ladder System -->
                     <a-entity id="hud-pitch-ladder">
                         <!-- Center bars -->
                         <a-line start="-0.22 0 0" end="-0.08 0 0" color="#00ff66" material="shader: flat"></a-line>
@@ -1458,7 +1652,40 @@
                         font="mozillavr"></a-text>
                 </a-entity>
 
-            </a-camera>
+                <!-- --- sleek visual wings visible from cockpit --- -->
+                <!-- Left Wing -->
+                <a-entity id="left-wing-assembly">
+                    <a-box width="4.5" height="0.06" depth="1.5" position="-3.0 -0.5 0.5" rotation="2 0 -12"
+                        material="color: #0c0f0d; metalness: 0.85; roughness: 0.15;"></a-box>
+                    <a-box width="4.5" height="0.02" depth="0.06" position="-3.0 -0.48 1.25" rotation="2 0 -12"
+                        material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 1.2; shader: flat;"></a-box>
+                    <a-box width="0.1" height="0.4" depth="0.8" position="-5.25 -0.1 0.5" rotation="2 0 15"
+                        material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 0.5;"></a-box>
+                    <!-- Left Engine & Exhaust -->
+                    <a-cylinder radius="0.22" height="1.2" rotation="90 0 0" position="-1.8 -0.6 0.8"
+                        material="color: #1a1f1c; metalness: 0.85; roughness: 0.25;"></a-cylinder>
+                    <a-cone id="left-exhaust" radius-bottom="0.15" radius-top="0.01" height="0.6" rotation="-90 0 0"
+                        position="-1.8 -0.6 1.7"
+                        material="color: #ff5500; emissive: #ff3300; emissiveIntensity: 2; shader: flat; opacity: 0.85;"></a-cone>
+                </a-entity>
+
+                <!-- Right Wing -->
+                <a-entity id="right-wing-assembly">
+                    <a-box width="4.5" height="0.06" depth="1.5" position="3.0 -0.5 0.5" rotation="2 0 12"
+                        material="color: #0c0f0d; metalness: 0.85; roughness: 0.15;"></a-box>
+                    <a-box width="4.5" height="0.02" depth="0.06" position="3.0 -0.48 1.25" rotation="2 0 12"
+                        material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 1.2; shader: flat;"></a-box>
+                    <a-box width="0.1" height="0.4" depth="0.8" position="5.25 -0.1 0.5" rotation="2 0 -15"
+                        material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 0.5;"></a-box>
+                    <!-- Right Engine & Exhaust -->
+                    <a-cylinder radius="0.22" height="1.2" rotation="90 0 0" position="1.8 -0.6 0.8"
+                        material="color: #1a1f1c; metalness: 0.85; roughness: 0.25;"></a-cylinder>
+                    <a-cone id="right-exhaust" radius-bottom="0.15" radius-top="0.01" height="0.6" rotation="-90 0 0"
+                        position="1.8 -0.6 1.7"
+                        material="color: #ff5500; emissive: #ff3300; emissiveIntensity: 2; shader: flat; opacity: 0.85;"></a-cone>
+                </a-entity>
+
+            </a-entity>
         </a-entity>
 
     </a-scene>
