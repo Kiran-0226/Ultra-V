@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <title>Neon Flight Simulator - 3D A-Frame</title>
+
+    <!-- A-Frame Library -->
+    <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+
+    <!-- A-Frame Environment Component -->
+    <script
+        src="https://unpkg.com/aframe-environment-component@1.3.7/dist/aframe-environment-component.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+
+        :root {
+            --primary: #00ff66;
+            /* Neon HUD Green */
+            --secondary: #ff007f;
+            /* Hot Pink accents */
+            --sky-glow: #00f3ff;
+            /* Electric Blue */
+            --bg-glass: rgba(10, 15, 20, 0.55);
+            --border-glass: rgba(0, 255, 102, 0.15);
+            --border-glass-hot: rgba(255, 0, 127, 0.25);
+            --text: #e0fae9;
+            --text-muted: #8fa697;
+            --shadow: rgba(0, 0, 0, 0.5);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            color: var(--text);
+            background-color: #040806;
+            user-select: none;
+        }
+
+        /* Fullscreen HUD HUD container overlays the A-Frame Canvas */
+        .flight-hud-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            padding: 20px;
+            justify-content: space-between;
+        }
+
+        /* HUD Top Header */
+        .hud-header {
+            pointer-events: auto;
+            background: var(--bg-glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            border-radius: 12px;
+            padding: 12px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 20px 0 var(--shadow);
+        }
+
+        .brand h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: 3px;
+            background: linear-gradient(45deg, var(--primary), var(--sky-glow));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(0, 255, 102, 0.35);
+        }
+
+        .brand p {
+            margin: 2px 0 0 0;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .quick-actions {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .btn-hud {
+            background: rgba(0, 255, 102, 0.05);
+            border: 1px solid var(--border-glass);
+            color: var(--primary);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-hud:hover {
+            background: rgba(0, 255, 102, 0.12);
+            box-shadow: 0 0 8px rgba(0, 255, 102, 0.25);
+        }
+
+        .btn-hud.active {
+            background: rgba(0, 255, 102, 0.2);
+            border-color: var(--primary);
+            box-shadow: 0 0 12px rgba(0, 255, 102, 0.4);
+        }
+
+        .btn-hud.danger-btn {
+            color: var(--secondary);
+            border-color: var(--border-glass-hot);
+            background: rgba(255, 0, 127, 0.05);
+        }
+
+        .btn-hud.danger-btn:hover {
+            background: rgba(255, 0, 127, 0.12);
+            box-shadow: 0 0 8px rgba(255, 0, 127, 0.25);
+        }
+
+        .select-hud {
+            background: rgba(0, 255, 102, 0.05);
+            border: 1px solid var(--border-glass);
+            color: var(--primary);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 0.8rem;
+            outline: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .select-hud:hover {
+            border-color: var(--primary);
+        }
+
+        .select-hud option {
+            background: #090e0c;
+            color: var(--primary);
+        }
+
+        /* HUD Mid Section (Sidebar Dashboard) */
+        .hud-main {
+            flex-grow: 1;
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            margin-top: 15px;
+            margin-bottom: 15px;
+        }
+
+        .hud-telemetry {
+            pointer-events: auto;
+            width: 250px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: 0 4px 20px 0 var(--shadow);
+        }
+
+        .telemetry-title {
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: var(--primary);
+            letter-spacing: 2px;
+            border-bottom: 1px solid var(--border-glass);
+            padding-bottom: 6px;
+            margin: 0;
+            text-transform: uppercase;
+        }
+
+        .telemetry-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .telemetry-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .telemetry-val {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: white;
+            text-shadow: 0 0 4px rgba(255, 255, 255, 0.4);
+        }
+
+        /* Throttle bar indicator */
+        .throttle-container {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .throttle-track {
+            height: 8px;
+            background: rgba(0, 255, 102, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid rgba(0, 255, 102, 0.2);
+        }
+
+        .throttle-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--sky-glow));
+            box-shadow: 0 0 10px var(--primary);
+            transition: width 0.1s ease;
+        }
+
+        .throttle-input-slider {
+            width: 100%;
+            margin: 6px 0 0 0;
+            accent-color: var(--primary);
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        /* Keyboard controls layout */
+        .hud-controls-helper {
+            margin-top: 5px;
+            border-top: 1px solid rgba(0, 255, 102, 0.1);
+            padding-top: 10px;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        .hud-controls-helper strong {
+            color: var(--primary);
+        }
+
+        /* Safe Landing / Stalled Alarm displays */
+        .alarm-indicator {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 800;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            animation: alarmBlink 0.5s step-end infinite;
+            visibility: hidden;
+        }
+
+        .alarm-indicator.active {
+            visibility: visible;
+        }
+
+        .alarm-indicator.stall {
+            background: rgba(255, 0, 127, 0.2);
+            color: var(--secondary);
+            border: 1px solid var(--secondary);
+        }
+
+        .alarm-indicator.landed {
+            background: rgba(0, 255, 102, 0.2);
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            animation: none;
+            visibility: visible;
+        }
+
+        @keyframes alarmBlink {
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        /* Waypoint notification in HUD */
+        .hud-gate-alert {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 255, 102, 0.15);
+            border: 1px solid var(--primary);
+            padding: 10px 24px;
+            border-radius: 20px;
+            font-weight: 800;
+            font-size: 1rem;
+            color: var(--primary);
+            box-shadow: 0 0 15px rgba(0, 255, 102, 0.3);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .hud-gate-alert.show {
+            opacity: 1;
+            animation: flashAlert 1.2s ease-in-out;
+        }
+
+        @keyframes flashAlert {
+            0% {
+                transform: translateX(-50%) scale(0.9);
+                opacity: 0;
+            }
+
+            15% {
+                transform: translateX(-50%) scale(1.1);
+                opacity: 1;
+            }
+
+            85% {
+                transform: translateX(-50%) scale(1);
+                opacity: 1;
+            }
+
+            100% {
+                transform: translateX(-50%) scale(0.95);
+                opacity: 0;
+            }
+        }
+
+        /* Crash screen Overlay */
+        .crash-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(20, 0, 5, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 10000;
+            display: none;
+            /* toggled in JS */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+        }
+
+        .crash-overlay h2 {
+            color: var(--secondary);
+            font-size: 3rem;
+            margin: 0 0 10px 0;
+            font-weight: 800;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(255, 0, 127, 0.5);
+            animation: shakeCrash 0.4s infinite;
+        }
+
+        .crash-overlay p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            margin-bottom: 25px;
+        }
+
+        @keyframes shakeCrash {
+            0% {
+                transform: translate(1px, 1px) rotate(0deg);
+            }
+
+            10% {
+                transform: translate(-1px, -2px) rotate(-1deg);
+            }
+
+            20% {
+                transform: translate(-3px, 0px) rotate(1deg);
+            }
+
+            30% {
+                transform: translate(0px, 2px) rotate(0deg);
+            }
+
+            40% {
+                transform: translate(1px, -1px) rotate(1deg);
+            }
+
+            50% {
+                transform: translate(-1px, 2px) rotate(-1deg);
+            }
+
+            60% {
+                transform: translate(-3px, 1px) rotate(0deg);
+            }
+
+            70% {
+                transform: translate(2px, 1px) rotate(-1deg);
+            }
+
+            80% {
+                transform: translate(-1px, -1px) rotate(1deg);
+            }
+
+            90% {
+                transform: translate(2px, 2px) rotate(0deg);
+            }
+
+            100% {
+                transform: translate(1px, -2px) rotate(-1deg);
+            }
+        }
+
+        /* HUD Bottom Instructions Panel */
+        .hud-bottom {
+            align-self: center;
+            background: var(--bg-glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            border-radius: 20px;
+            padding: 8px 20px;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: center;
+            box-shadow: 0 4px 15px 0 var(--shadow);
+            margin-bottom: 10px;
+        }
+
+        .hud-bottom strong {
+            color: var(--primary);
+        }
+    </style>
+
+    <script>
+        // Local Sound Synthesizer using Web Audio API
+        window.synth = {
+            audioCtx: null,
+            engineOsc: null,
+            engineGain: null,
+            engineFilter: null,
+            windNode: null,
+            windFilter: null,
+            windGain: null,
+            alarmInterval: null,
+
+            init: function () {
+                if (!this.audioCtx) {
+                    this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.audioCtx.state === 'suspended') {
+                    this.audioCtx.resume();
+                }
+                this.startEngine();
+                this.startWind();
+            },
+
+            startEngine: function () {
+                if (this.engineOsc) return;
+
+                const now = this.audioCtx.currentTime;
+                this.engineOsc = this.audioCtx.createOscillator();
+                this.engineOsc.type = 'sawtooth';
+                this.engineOsc.frequency.setValueAtTime(50, now);
+
+                this.engineFilter = this.audioCtx.createBiquadFilter();
+                this.engineFilter.type = 'lowpass';
+                this.engineFilter.frequency.setValueAtTime(250, now);
+
+                this.engineGain = this.audioCtx.createGain();
+                this.engineGain.gain.setValueAtTime(0.04, now); // quiet initially
+
+                this.engineOsc.connect(this.engineFilter);
+                this.engineFilter.connect(this.engineGain);
+                this.engineGain.connect(this.audioCtx.destination);
+
+                this.engineOsc.start();
+            },
+
+            updateEngineSound: function (throttle, speed, maxSpeed) {
+                if (!this.engineOsc) return;
+                const now = this.audioCtx.currentTime;
+
+                // Pitch ramps up with throttle and airspeed
+                const targetFreq = 48 + (throttle * 130) + ((speed / maxSpeed) * 35);
+                this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.1);
+
+                // Lowpass filter opens up as throttle increases (noisier, brighter rumble)
+                const targetCutoff = 200 + (throttle * 550);
+                this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.12);
+
+                // Gain volume increases with engine load
+                const targetVol = 0.03 + (throttle * 0.08);
+                this.engineGain.gain.setTargetAtTime(targetVol, now, 0.1);
+
+                // Update wind noise volume and frequency
+                if (this.windGain) {
+                    const windVol = (speed / maxSpeed) * 0.06;
+                    this.windGain.gain.setTargetAtTime(windVol, now, 0.15);
+
+                    const windFreq = 250 + ((speed / maxSpeed) * 800);
+                    this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.15);
+                }
+            },
+
+            createNoiseBuffer: function () {
+                const bufferSize = 2 * this.audioCtx.sampleRate;
+                const noiseBuffer = this.audioCtx.createBuffer(1, bufferSize, this.audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                return noiseBuffer;
+            },
+
+            startWind: function () {
+                if (this.windNode) return;
+                const now = this.audioCtx.currentTime;
+
+                this.windNode = this.audioCtx.createBufferSource();
+                this.windNode.buffer = this.createNoiseBuffer();
+                this.windNode.loop = true;
+
+                this.windFilter = this.audioCtx.createBiquadFilter();
+                this.windFilter.type = 'bandpass';
+                this.windFilter.frequency.setValueAtTime(300, now);
+                this.windFilter.Q.setValueAtTime(2.0, now);
+
+                this.windGain = this.audioCtx.createGain();
+                this.windGain.gain.setValueAtTime(0, now);
+
+                this.windNode.connect(this.windFilter);
+                this.windFilter.connect(this.windGain);
+                this.windGain.connect(this.audioCtx.destination);
+
+                this.windNode.start();
+            },
+
+            playChime: function () {
+                if (!this.audioCtx) return;
+                const now = this.audioCtx.currentTime;
+
+                const freqs = [784, 988, 1175, 1568]; // G major arpeggio
+                freqs.forEach((freq, idx) => {
+                    const osc = this.audioCtx.createOscillator();
+                    const gain = this.audioCtx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.12, now + idx * 0.06 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.4);
+
+                    osc.connect(gain);
+                    gain.connect(this.audioCtx.destination);
+
+                    osc.start(now + idx * 0.06);
+                    osc.stop(now + idx * 0.06 + 0.45);
+                });
+            },
+
+            playExplosion: function () {
+                if (!this.audioCtx) return;
+                const now = this.audioCtx.currentTime;
+
+                // Noise source
+                const osc = this.audioCtx.createBufferSource();
+                osc.buffer = this.createNoiseBuffer();
+
+                const filter = this.audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(800, now);
+                filter.frequency.exponentialRampToValueAtTime(60, now + 1.8);
+
+                const gain = this.audioCtx.createGain();
+                gain.gain.setValueAtTime(0.65, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.audioCtx.destination);
+
+                osc.start(now);
+                osc.stop(now + 2.0);
+
+                // Low frequency hum
+                const rumble = this.audioCtx.createOscillator();
+                const rumbleGain = this.audioCtx.createGain();
+                rumble.type = 'triangle';
+                rumble.frequency.setValueAtTime(100, now);
+                rumble.frequency.exponentialRampToValueAtTime(25, now + 1.4);
+
+                rumbleGain.gain.setValueAtTime(0.5, now);
+                rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+
+                rumble.connect(rumbleGain);
+                rumbleGain.connect(this.audioCtx.destination);
+
+                rumble.start(now);
+                rumble.stop(now + 1.4);
+            },
+
+            startAlarm: function () {
+                if (this.alarmInterval) return;
+
+                this.alarmInterval = setInterval(() => {
+                    if (!this.audioCtx) return;
+                    const now = this.audioCtx.currentTime;
+                    const osc = this.audioCtx.createOscillator();
+                    const gain = this.audioCtx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1000, now);
+
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+                    osc.connect(gain);
+                    gain.connect(this.audioCtx.destination);
+
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                }, 250);
+            },
+
+            stopAlarm: function () {
+                if (this.alarmInterval) {
+                    clearInterval(this.alarmInterval);
+                    this.alarmInterval = null;
+                }
+            },
+
+            stopAmbient: function () {
+                this.stopAlarm();
+                if (this.engineOsc) {
+                    try { this.engineOsc.stop(); } catch (e) { }
+                    this.engineOsc = null;
+                    this.engineFilter = null;
+                    this.engineGain = null;
+                }
+                if (this.windNode) {
+                    try { this.windNode.stop(); } catch (e) { }
+                    this.windNode = null;
+                    this.windFilter = null;
+                    this.windGain = null;
+                }
+            }
+        };
+
+        // A-Frame Flight Controls Component
+        AFRAME.registerComponent('flight-mechanics', {
+            schema: {
+                maxSpeed: { type: 'number', default: 45 },
+                stallSpeed: { type: 'number', default: 13 },
+                acceleration: { type: 'number', default: 8 },
+                deceleration: { type: 'number', default: 5 },
+                gravity: { type: 'number', default: 9.8 }
+            },
+
+            init: function () {
+                this.speed = 0;
+                this.throttle = 0;
+                this.pitch = 0;
+                this.roll = 0;
+                this.yaw = 0;
+
+                this.isStalled = false;
+                this.isCrashed = false;
+                this.isLanded = true; // start on ground static
+
+                this.score = 0;
+                this.passedGates = new Set();
+
+                // Cache Keyboard Inputs
+                this.keys = {};
+                window.addEventListener('keydown', (e) => {
+                    const key = e.key.toLowerCase();
+
+                    // Prevent browser scrolling / default keys
+                    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(key) > -1) {
+                        e.preventDefault();
+                    }
+
+                    this.keys[key] = true;
+
+                    // Audio initial gesture authorization
+                    if (e.repeat) return;
+                    if (window.synth && !this.isCrashed) {
+                        const audioBtn = document.getElementById('toggle-audio');
+                        if (audioBtn && audioBtn.classList.contains('active')) {
+                            window.synth.init();
+                        }
+                    }
+                });
+                window.addEventListener('keyup', (e) => {
+                    const key = e.key.toLowerCase();
+                    this.keys[key] = false;
+                });
+
+                // Event hooks
+                window.addEventListener('ui-throttle-change', (e) => {
+                    this.throttle = e.detail.value;
+                    this.updateThrottleUI();
+                });
+
+                window.addEventListener('trigger-reset', () => {
+                    this.resetSimulation();
+                });
+
+                // 3D joystick binding
+                this.joystickStick = document.getElementById('joystick-stick');
+                this.hudPitchLadder = document.getElementById('hud-pitch-ladder');
+
+                // Setup cache vectors
+                this.direction = new THREE.Vector3();
+                this.rotationEuler = new THREE.Euler();
+                this.rotationQuaternion = new THREE.Quaternion();
+            },
+
+            tick: function (time, deltaTime) {
+                if (this.isCrashed) return;
+
+                const dt = deltaTime / 1000;
+                if (dt <= 0 || dt > 0.5) return; // avoid math explosions on lag spikes
+
+                this.handleControls(dt);
+                this.applyPhysics(dt);
+                this.checkCollisions();
+                this.updateHUDComponents();
+            },
+
+            handleControls: function (dt) {
+                // Keyboard Throttle Adjust
+                if (this.keys['shift'] || this.keys[' ']) {
+                    this.throttle = Math.min(1.0, this.throttle + dt * 0.6);
+                    this.updateThrottleUI();
+                }
+                if (this.keys['control'] || this.keys['x']) {
+                    this.throttle = Math.max(0.0, this.throttle - dt * 0.6);
+                    this.updateThrottleUI();
+                }
+
+                // Flight Joystick Pitch Inputs (w: pitch down, s: pitch up)
+                let pitchInput = 0;
+                if (this.keys['w'] || this.keys['arrowup']) pitchInput = 1;
+                if (this.keys['s'] || this.keys['arrowdown']) pitchInput = -1;
+
+                // Flight Joystick Roll Inputs (a: bank left, d: bank right)
+                let rollInput = 0;
+                if (this.keys['a'] || this.keys['arrowleft']) rollInput = 1;
+                if (this.keys['d'] || this.keys['arrowright']) rollInput = -1;
+
+                // Rudder Yaw Inputs (q: turn left, e: turn right)
+                let yawInput = 0;
+                if (this.keys['q']) yawInput = 1;
+                if (this.keys['e']) yawInput = -1;
+
+                const pitchRate = 42; // degrees per second
+                const rollRate = 60;  // degrees per second
+                const yawRate = 22;   // degrees per second
+
+                // Update orientations
+                this.pitch += pitchInput * pitchRate * dt;
+                this.roll += rollInput * rollRate * dt;
+                this.yaw += yawInput * yawRate * dt;
+
+                // Auto yaw bank turning: rolling left automatically turns left
+                if (Math.abs(this.roll) > 5) {
+                    this.yaw += (this.roll / 90) * 16 * dt;
+                }
+
+                // Clamp values to prevent tumbling
+                this.pitch = Math.max(-75, Math.min(75, this.pitch));
+
+                // Auto-level roll stabilizer (returns to zero when no keys are pressed)
+                if (rollInput === 0) {
+                    this.roll -= Math.sign(this.roll) * Math.min(Math.abs(this.roll), 25 * dt);
+                }
+                this.roll = Math.max(-85, Math.min(85, this.roll));
+
+                // Tilt 3D Joystick stick mesh
+                if (this.joystickStick) {
+                    this.joystickStick.setAttribute('rotation', {
+                        x: -pitchInput * 25,
+                        y: 0,
+                        z: -rollInput * 25
+                    });
+                }
+            },
+
+            applyPhysics: function (dt) {
+                // Forward Thrust Acceleration
+                const targetSpeed = this.throttle * this.data.maxSpeed;
+
+                // Climbing pitches down velocity (gaining height decays speed, diving grows speed)
+                const pitchAngleRad = this.pitch * Math.PI / 180;
+                const dragFactor = Math.sin(pitchAngleRad) * 12;
+                const targetVel = Math.max(0, targetSpeed - dragFactor);
+
+                const accelRate = targetVel > this.speed ? this.data.acceleration : this.data.deceleration;
+                this.speed += (targetVel - this.speed) * accelRate * dt;
+
+                // Ground friction deceleration when landed and engine thrust is low
+                if (this.isLanded && this.throttle < 0.1) {
+                    this.speed = Math.max(0, this.speed - dt * 8); // decelerate by 8 units/sec^2
+                }
+
+                // Calculate Lift vs Gravity Sink
+                let sinkRate = 0;
+                if (this.speed < this.data.stallSpeed) {
+                    this.isStalled = (this.speed > 0);
+
+                    // Sink rate scales as speed falls below stall
+                    if (this.isStalled) {
+                        sinkRate = (1.0 - (this.speed / this.data.stallSpeed)) * 14; // max sink 14 units/sec
+                        this.pitch = this.pitch * (1 - 1.8 * dt) + (15 * dt); // Stall pitches nose down automatically
+                    }
+                } else {
+                    this.isStalled = false;
+                }
+
+                // Check Landed vs Flying status
+                const currentPos = this.el.getAttribute('position');
+                if (this.isLanded && this.speed >= this.data.stallSpeed && this.pitch < -3) {
+                    // Takeoff! Pitch is nose up (negative pitch degrees)
+                    this.isLanded = false;
+                }
+
+                // Calculate heading translation vectors
+                const rollRad = this.roll * Math.PI / 180;
+                const yawRad = this.yaw * Math.PI / 180;
+
+                this.rotationEuler.set(pitchAngleRad, yawRad, rollRad, 'YXZ');
+                this.rotationQuaternion.setFromEuler(this.rotationEuler);
+                this.el.object3D.quaternion.copy(this.rotationQuaternion);
+
+                // Get forward movement direction (A-Frame default forward is -Z)
+                this.direction.set(0, 0, -1);
+                this.direction.applyQuaternion(this.rotationQuaternion);
+
+                // Apply velocities to coordinates
+                const dx = this.direction.x * this.speed * dt;
+                const dy = (this.isLanded) ? 0 : (this.direction.y * this.speed - sinkRate) * dt;
+                const dz = this.direction.z * this.speed * dt;
+
+                this.el.setAttribute('position', {
+                    x: currentPos.x + dx,
+                    y: Math.max(0.2, currentPos.y + dy), // clamped above sea level
+                    z: currentPos.z + dz
+                });
+
+                // Compute vertical velocity for HUD
+                this.verticalSpeed = dy / dt;
+
+                // Update Synthesizer sounds based on load
+                if (window.synth && window.synth.engineOsc) {
+                    window.synth.updateEngineSound(this.throttle, this.speed, this.data.maxSpeed);
+
+                    // Trigger stall bleep alarm
+                    if (this.isStalled) {
+                        window.synth.startAlarm();
+                    } else {
+                        window.synth.stopAlarm();
+                    }
+                }
+            },
+
+            checkCollisions: function () {
+                const pos = this.el.getAttribute('position');
+
+                // 1. Terrain Ground Collision
+                if (pos.y <= 0.6) {
+                    // Check if landing parameters are met: level wings, low pitch, low speed
+                    if (this.speed < this.data.stallSpeed + 3 && Math.abs(this.pitch) < 8 && Math.abs(this.roll) < 15) {
+                        if (!this.isLanded) {
+                            this.isLanded = true;
+                            this.throttle = 0;
+                            this.el.setAttribute('position', { x: pos.x, y: 0.6, z: pos.z });
+                            this.updateThrottleUI();
+                        }
+                    } else if (!this.isLanded) {
+                        // High speed or offset angle collision -> CRASH
+                        this.triggerCrashEvent("Crashed into terrain at " + Math.round(this.speed * 2.2) + " knots");
+                    }
+                }
+
+                // 2. Waypoint Ring Collisions
+                const gates = [
+                    { id: 'gate-1', pos: { x: 0, y: 15, z: -35 } },
+                    { id: 'gate-2', pos: { x: -20, y: 22, z: -75 } },
+                    { id: 'gate-3', pos: { x: -45, y: 28, z: -120 } },
+                    { id: 'gate-4', pos: { x: -10, y: 20, z: -160 } },
+                    { id: 'gate-5', pos: { x: 30, y: 25, z: -130 } },
+                    { id: 'gate-6', pos: { x: 25, y: 15, z: -75 } },
+                    { id: 'gate-7', pos: { x: 0, y: 10, z: -25 } }
+                ];
+
+                gates.forEach((gate, idx) => {
+                    if (this.passedGates.has(gate.id)) return;
+
+                    const dx = pos.x - gate.pos.x;
+                    const dy = pos.y - gate.pos.y;
+                    const dz = pos.z - gate.pos.z;
+                    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+                    if (dist < 5.5) { // Radius of torus is 4.5
+                        this.passedGates.add(gate.id);
+                        this.score++;
+
+                        // Play success sound
+                        if (window.synth) {
+                            window.synth.playChime();
+                        }
+
+                        // Morph Gate Ring in 3D (Change color to green)
+                        const gateEl = document.getElementById(gate.id);
+                        if (gateEl) {
+                            gateEl.setAttribute('material', 'color', '#00ff66');
+                            gateEl.setAttribute('material', 'emissive', '#00ff66');
+                        }
+
+                        // Update HTML scoreboard
+                        document.getElementById('score-value').textContent = this.score + " / 7";
+
+                        // Fire UI screen alert
+                        this.triggerGateAlert(idx + 1);
+                    }
+                });
+            },
+
+            triggerGateAlert: function (gateNum) {
+                const alertEl = document.getElementById('gate-alert');
+                if (alertEl) {
+                    alertEl.textContent = `GATE ${gateNum} PASSED!`;
+                    alertEl.classList.remove('show');
+                    void alertEl.offsetWidth; // trigger reflow
+                    alertEl.classList.add('show');
+                }
+            },
+
+            triggerCrashEvent: function (reason) {
+                this.isCrashed = true;
+                this.speed = 0;
+                this.throttle = 0;
+
+                // Sound cues
+                if (window.synth) {
+                    window.synth.playExplosion();
+                    window.synth.stopAmbient();
+                }
+
+                // Update HUD display
+                const overlay = document.getElementById('crash-overlay');
+                const reasonEl = document.getElementById('crash-reason');
+                if (overlay) overlay.style.display = 'flex';
+                if (reasonEl) reasonEl.textContent = reason;
+
+                // Apply dramatic camera screen-shake animation
+                const camera = document.getElementById('pilot-camera');
+                if (camera) {
+                    camera.setAttribute('animation__shake', {
+                        property: 'position',
+                        from: '0.08 0.08 0',
+                        to: '-0.08 -0.08 0',
+                        dur: 40,
+                        dir: 'alternate',
+                        loop: 12
+                    });
+                }
+            },
+
+            updateThrottleUI: function () {
+                const pct = Math.round(this.throttle * 100);
+                document.getElementById('throttle-val').textContent = pct + "%";
+                document.getElementById('throttle-fill').style.width = pct + "%";
+                document.getElementById('throttle-slider').value = this.throttle;
+            },
+
+            updateHUDComponents: function () {
+                const spdKnots = Math.round(this.speed * 2.2);
+                const altFeet = Math.round((this.el.getAttribute('position').y - 0.6) * 100); // 0.6 is base ground level
+
+                // Get dynamic heading angle (0 to 359 degrees)
+                let headingDeg = Math.round(-this.yaw) % 360;
+                if (headingDeg < 0) headingDeg += 360;
+
+                // Update HTML Telemetry values
+                document.getElementById('speed-val').textContent = spdKnots + " KT";
+                document.getElementById('alt-val').textContent = altFeet + " FT";
+                document.getElementById('hdg-val').textContent = headingDeg + "°";
+
+                // Update Alarm labels
+                const alarmStall = document.getElementById('alarm-stall');
+                if (alarmStall) {
+                    if (this.isStalled) {
+                        alarmStall.className = 'alarm-indicator stall active';
+                        alarmStall.textContent = 'STALL WARNING';
+                    } else if (this.isLanded) {
+                        alarmStall.className = 'alarm-indicator landed';
+                        alarmStall.textContent = 'TAXI / LANDED';
+                    } else {
+                        alarmStall.className = 'alarm-indicator';
+                    }
+                }
+
+                // Update A-Frame 3D Cockpit Glass HUD texts
+                const textSpd = document.getElementById('hud-speed-text');
+                const textAlt = document.getElementById('hud-alt-text');
+                const textHdg = document.getElementById('hud-heading-text');
+                const textWarn = document.getElementById('hud-warn-text');
+
+                if (textSpd) textSpd.setAttribute('value', `SPD: ${spdKnots} KN`);
+                if (textAlt) textAlt.setAttribute('value', `ALT: ${altFeet} FT`);
+                if (textHdg) textHdg.setAttribute('value', `HDG: ${headingDeg}`);
+
+                if (textWarn) {
+                    if (this.isStalled) {
+                        textWarn.setAttribute('value', 'STALL - NOSE DOWN!');
+                        textWarn.setAttribute('color', '#ff0055');
+                    } else if (this.isLanded) {
+                        textWarn.setAttribute('value', 'GROUND - INCREASE THRUST');
+                        textWarn.setAttribute('color', '#00ff66');
+                    } else {
+                        textWarn.setAttribute('value', '');
+                    }
+                }
+
+                // Animate HUD Pitch ladder: tilt it according to roll, slide it according to pitch
+                if (this.hudPitchLadder) {
+                    this.hudPitchLadder.setAttribute('rotation', { x: 0, y: 0, z: -this.roll });
+                    // slide ladder up/down slightly based on pitch
+                    const ladderOffset = (this.pitch / 90) * 0.35;
+                    this.hudPitchLadder.setAttribute('position', { x: 0, y: -ladderOffset, z: 0 });
+                }
+            },
+
+            resetSimulation: function () {
+                this.speed = 0;
+                this.throttle = 0;
+                this.pitch = 0;
+                this.roll = 0;
+                this.yaw = 0;
+                this.isStalled = false;
+                this.isCrashed = false;
+                this.isLanded = true;
+                this.score = 0;
+                this.passedGates.clear();
+
+                // Reposition camera rig back to starting runway coord
+                this.el.setAttribute('position', '0 0.6 0');
+                this.el.setAttribute('rotation', '0 0 0');
+
+                // Reset Gate elements color in 3D space
+                const gates = ['gate-1', 'gate-2', 'gate-3', 'gate-4', 'gate-5', 'gate-6', 'gate-7'];
+                gates.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.setAttribute('material', 'color', '#00f3ff');
+                        el.setAttribute('material', 'emissive', '#00f3ff');
+                    }
+                });
+
+                // Reset overlays
+                document.getElementById('score-value').textContent = "0 / 7";
+                document.getElementById('crash-overlay').style.display = 'none';
+
+                const camera = document.getElementById('pilot-camera');
+                if (camera) {
+                    camera.removeAttribute('animation__shake');
+                    camera.setAttribute('position', '0 0 0');
+                }
+
+                this.updateThrottleUI();
+                this.updateHUDComponents();
+
+                // Restart engine audio if enabled
+                const audioBtn = document.getElementById('toggle-audio');
+                if (audioBtn && audioBtn.classList.contains('active')) {
+                    window.synth.init();
+                }
+            }
+        });
+
+        // Cloud Generator Component injection logic
+        AFRAME.registerComponent('cloud-generator', {
+            init: function () {
+                const scene = this.el;
+
+                // Generate random low-poly cloud shapes
+                for (let i = 0; i < 28; i++) {
+                    const cloud = document.createElement('a-entity');
+                    const x = (Math.random() * 400) - 200;
+                    const y = (Math.random() * 40) + 15;
+                    const z = (Math.random() * 400) - 200;
+
+                    cloud.setAttribute('position', `${x} ${y} ${z}`);
+                    cloud.setAttribute('geometry', {
+                        primitive: 'dodecahedron',
+                        radius: 5 + Math.random() * 6
+                    });
+                    cloud.setAttribute('material', {
+                        color: '#eef8ff',
+                        opacity: 0.18,
+                        transparent: true,
+                        shader: 'flat'
+                    });
+                    scene.appendChild(cloud);
+                }
+            }
+        });
+
+        // Page Load bindings
+        window.addEventListener('DOMContentLoaded', () => {
+            // Throttle slider change listener
+            const throttleSlider = document.getElementById('throttle-slider');
+            if (throttleSlider) {
+                throttleSlider.addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value);
+                    const event = new CustomEvent('ui-throttle-change', {
+                        detail: { value: val }
+                    });
+                    window.dispatchEvent(event);
+
+                    if (window.synth) {
+                        window.synth.init();
+                    }
+                });
+            }
+
+            // Restart / reset click
+            const resetBtn = document.getElementById('btn-reset');
+            const crashResetBtn = document.getElementById('btn-crash-reset');
+
+            const fireReset = () => {
+                const event = new CustomEvent('trigger-reset');
+                window.dispatchEvent(event);
+            };
+
+            if (resetBtn) resetBtn.addEventListener('click', fireReset);
+            if (crashResetBtn) crashResetBtn.addEventListener('click', fireReset);
+
+            // Audio toggling
+            const audioBtn = document.getElementById('toggle-audio');
+            if (audioBtn) {
+                audioBtn.addEventListener('click', () => {
+                    const active = audioBtn.classList.toggle('active');
+                    const txt = document.getElementById('audio-text');
+                    const ico = document.getElementById('audio-icon');
+
+                    if (active) {
+                        txt.textContent = 'Audio: ON';
+                        ico.textContent = '🔊';
+                        window.synth.init();
+                    } else {
+                        txt.textContent = 'Audio: OFF';
+                        ico.textContent = '🔇';
+                        window.synth.stopAmbient();
+                    }
+                });
+            }
+
+            // Theme environment selector
+            const selectEnv = document.getElementById('env-select');
+            if (selectEnv) {
+                selectEnv.addEventListener('change', (e) => {
+                    const val = e.target.value;
+                    const envEl = document.getElementById('env-setup');
+                    if (envEl) {
+                        envEl.setAttribute('environment', {
+                            preset: val,
+                            lighting: 'none',
+                            shadow: true,
+                            grid: 'none'
+                        });
+                    }
+                });
+            }
+        });
+    </script>
+</head>
+
+<body>
+    <!-- HUD Dashboard UI Overlays -->
+    <div class="flight-hud-overlay">
+        <header class="hud-header">
+            <div class="brand">
+                <h1>NEON SKYJET FLIGHT SIM</h1>
+                <p>Tactical Flight Dynamics Portal</p>
+            </div>
+
+            <div class="quick-actions">
+                <select id="env-select" class="select-hud" title="Select Terrain Environment">
+                    <option value="arches">Red Arches Canyon</option>
+                    <option value="volcano">Volcano Spikes Valley</option>
+                    <option value="starry">Starry Night Hills</option>
+                    <option value="poison">Poison Neon Swamp</option>
+                </select>
+
+                <button id="toggle-audio" class="btn-hud" title="Toggle Aircraft Engine audio synth">
+                    <span id="audio-icon">🔇</span> <span id="audio-text">Audio: OFF</span>
+                </button>
+
+                <button id="btn-reset" class="btn-hud danger-btn" title="Reset Simulation">
+                    <span>🔄</span> Eject / Reset
+                </button>
+            </div>
+        </header>
+
+        <div class="hud-main">
+            <aside class="hud-telemetry">
+                <h3 class="telemetry-title">Cockpit Instruments</h3>
+
+                <div class="telemetry-item">
+                    <span class="telemetry-label">Airspeed</span>
+                    <span id="speed-val" class="telemetry-val">0 KT</span>
+                </div>
+
+                <div class="telemetry-item">
+                    <span class="telemetry-label">Altitude</span>
+                    <span id="alt-val" class="telemetry-val">0 FT</span>
+                </div>
+
+                <div class="telemetry-item">
+                    <span class="telemetry-label">Heading</span>
+                    <span id="hdg-val" class="telemetry-val">0°</span>
+                </div>
+
+                <div class="throttle-container">
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Thrust Output</span>
+                        <span id="throttle-val" class="telemetry-val">0%</span>
+                    </div>
+                    <div class="throttle-track">
+                        <div id="throttle-fill" class="throttle-fill"></div>
+                    </div>
+                    <input id="throttle-slider" class="throttle-input-slider" type="range" min="0" max="1" step="0.01"
+                        value="0" />
+                </div>
+
+                <div class="telemetry-item" style="margin-top: 5px;">
+                    <span class="telemetry-label">Score (Gates)</span>
+                    <span id="score-value" class="telemetry-val" style="color: var(--primary);">0 / 7</span>
+                </div>
+
+                <div style="text-align: center; margin-top: 4px;">
+                    <div id="alarm-stall" class="alarm-indicator landed">TAXI / LANDED</div>
+                </div>
+
+                <div class="hud-controls-helper">
+                    <strong>Keys / Controls:</strong><br />
+                    • Pitch: <strong>W / S</strong> or <strong>↑ / ↓</strong><br />
+                    • Roll: <strong>A / D</strong> or <strong>← / →</strong><br />
+                    • Yaw Rudder: <strong>Q / E</strong><br />
+                    • Throttle: <strong>Space / Ctrl</strong>
+                </div>
+            </aside>
+        </div>
+
+        <div class="hud-gate-alert" id="gate-alert">GATE PASSED</div>
+
+        <div class="hud-bottom">
+            <strong>Flight Manual:</strong> Position throttle slider to 100% (or hold Spacebar) to build speed. Pitch
+            down (S or DownArrow) to lift off the ground. Follow the glowing neon rings in the sky!
+        </div>
+    </div>
+
+    <!-- Crash Backdrop Panel Overlay -->
+    <div class="crash-overlay" id="crash-overlay">
+        <h2>AIRCRAFT DESTROYED</h2>
+        <p id="crash-reason">Crashed into terrain at high velocity.</p>
+        <button id="btn-crash-reset" class="btn-hud"
+            style="font-size: 1.1rem; padding: 12px 28px; border-color: var(--secondary); color: var(--secondary); background: rgba(255,0,127,0.1);">
+            🔄 Eject & Initialize Simulation
+        </button>
+    </div>
+
+    <!-- A-Frame VR Scene -->
+    <a-scene shadow="type: pcfsoft" renderer="antialias: true; colorManagement: true;">
+        <!-- Environmental Terrain Asset -->
+        <a-entity id="env-setup"
+            environment="preset: arches; ground: canyon; groundColor: #301b1b; grid: none; shadow: true; lighting: none;"></a-entity>
+
+        <!-- Ambient / Directional Sun Lights -->
+        <a-entity light="type: ambient; color: #181d24; intensity: 0.85;"></a-entity>
+        <a-entity
+            light="type: directional; color: #ffebf3; intensity: 0.95; castShadow: true; shadowMapHeight: 2048; shadowMapWidth: 2048; shadowCameraNear: 0.5; shadowCameraFar: 200; shadowCameraLeft: -60; shadowCameraRight: 60; shadowCameraTop: 60; shadowCameraBottom: -60; shadowBias: -0.0002;"
+            position="-20 80 40">
+        </a-entity>
+
+        <!-- Cloud Generator (Custom A-Frame generation component adds low-poly clouds randomly) -->
+        <a-entity id="cloud-gen" cloud-generator></a-entity>
+
+        <!-- Runway Base -->
+        <a-box width="8" height="0.05" depth="60" position="0 0.28 -10"
+            material="color: #111; metalness: 0.8; roughness: 0.5;"></a-box>
+        <!-- Runway Centerline -->
+        <a-plane width="0.3" height="58" rotation="-90 0 0" position="0 0.31 -10"
+            material="color: #ffcc00; shader: flat; repeat: 1 15;"></a-plane>
+        <!-- Starting Sign -->
+        <a-text value="RUNWAY 01" position="0 2 15" align="center" color="#ffcc00" width="10" font="mozillavr"></a-text>
+
+        <!-- ==================== 3D FLIGHT WAYPOINTS (NEON RINGS) ==================== -->
+        <!-- Rings are placed in a giant sweeping circle loop through the sky -->
+        <a-entity id="gates-group">
+            <!-- Gate 1: Front of runway climb -->
+            <a-torus id="gate-1" position="0 15 -35" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 0 0">
+                <a-text value="GATE 1" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 2: Left bank climb -->
+            <a-torus id="gate-2" position="-20 22 -75" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 25 0">
+                <a-text value="GATE 2" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 3: High turn -->
+            <a-torus id="gate-3" position="-45 28 -120" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 45 0">
+                <a-text value="GATE 3" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 4: Valley cross -->
+            <a-torus id="gate-4" position="-10 20 -160" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 90 0">
+                <a-text value="GATE 4" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 5: Right banking dive -->
+            <a-torus id="gate-5" position="30 25 -130" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 -45 0">
+                <a-text value="GATE 5" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 6: Low sweep -->
+            <a-torus id="gate-6" position="25 15 -75" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 -25 0">
+                <a-text value="GATE 6" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+
+            <!-- Gate 7: Back to base entry -->
+            <a-torus id="gate-7" position="0 10 -25" radius="4.5" tube="0.18"
+                material="color: #00f3ff; emissive: #00f3ff; emissiveIntensity: 1; shader: flat" rotation="0 0 0">
+                <a-text value="GATE 7" position="0 5.5 0" align="center" color="#00f3ff" font="mozillavr"
+                    width="5"></a-text>
+            </a-torus>
+        </a-entity>
+
+        <!-- ==================== CAMERA RIG / COCKPIT ENTITY ==================== -->
+        <a-entity id="camera-rig" position="0 0.6 0" rotation="0 0 0" flight-mechanics>
+            <a-camera id="pilot-camera" look-controls="pointerLockEnabled: false" wasd-controls="enabled: false">
+
+                <!-- --- 3D Cockpit Structure --- -->
+                <!-- Curved canopy rails -->
+                <a-torus radius="1.3" tube="0.03" arc="180" rotation="0 90 0" position="0 -0.4 -0.2"
+                    material="color: #121614; roughness: 0.7; metalness: 0.8"></a-torus>
+                <!-- Horizontal frame border -->
+                <a-box width="2.6" height="0.08" depth="0.08" position="0 -1.15 -0.2"
+                    material="color: #121614; roughness: 0.7; metalness: 0.8"></a-box>
+                <!-- Diag columns left/right -->
+                <a-box width="0.04" height="1.0" depth="0.04" position="-1.25 -0.65 -0.2" rotation="0 0 -22"
+                    material="color: #121614;"></a-box>
+                <a-box width="0.04" height="1.0" depth="0.04" position="1.25 -0.65 -0.2" rotation="0 0 22"
+                    material="color: #121614;"></a-box>
+
+                <!-- Instrument Dashboard Panel console -->
+                <a-box width="1.45" height="0.45" depth="0.75" position="0 -0.85 -0.6" rotation="-12 0 0"
+                    material="color: #070a08; metalness: 0.95; roughness: 0.35">
+                    <!-- Steerable Joystick Stick -->
+                    <a-entity id="joystick-base" position="0 0.1 0.18">
+                        <a-cylinder radius="0.045" height="0.06" material="color: #0d0f0e"></a-cylinder>
+                        <a-cylinder id="joystick-stick" radius="0.012" height="0.32" position="0 0.15 0"
+                            rotation="0 0 0" material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 0.35">
+                            <a-sphere radius="0.026" position="0 0.16 0" material="color: #ff007f"></a-sphere>
+                        </a-cylinder>
+                    </a-entity>
+
+                    <!-- Decorative dashboard light diodes -->
+                    <a-sphere radius="0.015" position="-0.4 0.12 0.2"
+                        material="color: #00ff66; emissive: #00ff66; emissiveIntensity: 0.6; shader: flat"
+                        animation="property: material.opacity; from: 0.2; to: 1.0; dir: alternate; loop: true; dur: 800;"></a-sphere>
+                    <a-sphere radius="0.015" position="-0.32 0.12 0.2"
+                        material="color: #ffcc00; emissive: #ffcc00; emissiveIntensity: 0.6; shader: flat"
+                        animation="property: material.opacity; from: 0.2; to: 1.0; dir: alternate; loop: true; dur: 1200;"></a-sphere>
+                    <a-sphere radius="0.015" position="-0.24 0.12 0.2"
+                        material="color: #ff007f; emissive: #ff007f; emissiveIntensity: 0.6; shader: flat"
+                        animation="property: material.opacity; from: 0.2; to: 1.0; dir: alternate; loop: true; dur: 500;"></a-sphere>
+                </a-box>
+
+                <!-- --- NEON FLIGHT HUD SCREEN (Heads Up Projection) --- -->
+                <a-entity id="flight-hud-3d" position="0 -0.15 -0.85" rotation="-12 0 0">
+                    <!-- Glass Panel Backdrop -->
+                    <a-plane width="1.15" height="0.75"
+                        material="color: #00ff66; opacity: 0.05; transparent: true; shader: flat"
+                        class="hud-glass"></a-plane>
+
+                    <!-- Pitch Ladder System (Animated in JS) -->
+                    <a-entity id="hud-pitch-ladder">
+                        <!-- Center bars -->
+                        <a-line start="-0.22 0 0" end="-0.08 0 0" color="#00ff66" material="shader: flat"></a-line>
+                        <a-line start="0.08 0 0" end="0.22 0 0" color="#00ff66" material="shader: flat"></a-line>
+
+                        <!-- +10 Deg line -->
+                        <a-line start="-0.18 0.12 0" end="-0.08 0.12 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                        <a-line start="0.08 0.12 0" end="0.18 0.12 0" color="#00ff66" material="shader: flat"></a-line>
+                        <a-line start="-0.18 0.12 0" end="-0.18 0.08 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                        <a-line start="0.18 0.12 0" end="0.18 0.08 0" color="#00ff66" material="shader: flat"></a-line>
+
+                        <!-- -10 Deg line -->
+                        <a-line start="-0.18 -0.12 0" end="-0.08 -0.12 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                        <a-line start="0.08 -0.12 0" end="0.18 -0.12 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                        <a-line start="-0.18 -0.12 0" end="-0.18 -0.08 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                        <a-line start="0.18 -0.12 0" end="0.18 -0.08 0" color="#00ff66"
+                            material="shader: flat"></a-line>
+                    </a-entity>
+
+                    <!-- Central Flight Crosshair Reticle -->
+                    <a-ring radius-inner="0.014" radius-outer="0.018" color="#00ff66" material="shader: flat"></a-ring>
+                    <a-line start="-0.035 0 0" end="-0.018 0 0" color="#00ff66" material="shader: flat"></a-line>
+                    <a-line start="0.018 0 0" end="0.035 0 0" color="#00ff66" material="shader: flat"></a-line>
+                    <a-line start="0 0.018 0" end="0 0.035 0" color="#00ff66" material="shader: flat"></a-line>
+
+                    <!-- Digital Tapes display -->
+                    <a-text id="hud-speed-text" value="SPD: 0 KN" position="-0.48 0.18 0" color="#00ff66" width="1.6"
+                        align="left" font="mozillavr"></a-text>
+                    <a-text id="hud-alt-text" value="ALT: 0 FT" position="0.48 0.18 0" color="#00ff66" width="1.6"
+                        align="right" font="mozillavr"></a-text>
+                    <a-text id="hud-heading-text" value="HDG: 000" position="0 0.3 0" color="#00ff66" width="1.6"
+                        align="center" font="mozillavr"></a-text>
+
+                    <!-- Alarm Warn Panel -->
+                    <a-text id="hud-warn-text" value="" position="0 -0.22 0" color="#ff0044" width="2.4" align="center"
+                        font="mozillavr"></a-text>
+                </a-entity>
+
+            </a-camera>
+        </a-entity>
+
+    </a-scene>
+</body>
+
+</html>
